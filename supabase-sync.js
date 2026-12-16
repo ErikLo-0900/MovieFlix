@@ -1,0 +1,204 @@
+// ============================================================================
+// MOVIEFLIX - SUPABASE AUTH, ADMIN ROLE & WATCH HISTORY SYNC
+// ============================================================================
+(function () {
+    const SUPABASE_URL = "https://fjzaanqgksfvvkwnairp.supabase.co";
+    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZqemFhbnFna3NmdnZrd25haXJwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc0NTg0MTUsImV4cCI6MjExMzAzNDQxNX0.o4E10S6Qs7OYMYNqNxu5brXsnR61NtO5CIitRdZ3U_k";
+
+    if (!window.supabase || !window.supabase.createClient) {
+        console.warn("Supabase SDK no cargado.");
+        return;
+    }
+
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    window.supabaseClient = sb;
+
+    let currentUser = null;
+    let isSyncingFromCloud = false;
+
+    function isUuid(val) {
+        return typeof val === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
+    }
+
+    window.getSupabaseUser = function () {
+        return currentUser;
+    };
+
+    window.isSupabaseAdmin = function () {
+        if (!currentUser) return false;
+        const appMeta = currentUser.app_metadata || {};
+        const userMeta = currentUser.user_metadata || {};
+        return appMeta.role === "admin" || userMeta.role === "admin" || appMeta.is_admin === true || userMeta.is_admin === true;
+    };
+
+    window.updateAdminButtonsVisibility = function () {
+        const isAdmin = window.isSupabaseAdmin();
+        const adminIds = [
+            "nav-add-video",
+            "mobile-nav-add-sidebar",
+            "bottom-sheet-add-video",
+            "details-edit-btn",
+            "details-delete-btn"
+        ];
+        adminIds.forEach(id => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            if (isAdmin) {
+                el.classList.remove("hidden");
+                el.style.display = "";
+            } else {
+                el.classList.add("hidden");
+                el.style.display = "none";
+            }
+        });
+    };
+
+    window.supabaseSignIn = async function (email, password) {
+        const { data, error } = await sb.auth.signInWithPassword({ email, password });
+        if (error) {
+            return { user: null, error };
+        }
+        currentUser = data.user;
+        window.updateAdminButtonsVisibility();
+        await loadFromSupabase(currentUser);
+        return { user: currentUser, error: null };
+    };
+
+    window.supabaseSignOut = async function () {
+        await sb.auth.signOut();
+        currentUser = null;
+        window.updateAdminButtonsVisibility();
+    };
+
+    async function loadFromSupabase(user) {
+        if (!user) return;
+        isSyncingFromCloud = true;
+        try {
+            const { data: cloudProfiles, error: pErr } = await sb
+                .from("profiles")
+                .select("*")
+                .eq("user_id", user.id)
+                .order("created_at", { ascending: true });
+
+            if (pErr) {
+                console.warn("Error cargando perfiles de Supabase:", pErr);
+                return;
+            }
+
+            const { data: cloudHistory, error: hErr } = await sb
+                .from("watch_history")
+                .select("*")
+                .eq("user_id", user.id)
+                .order("updated_at", { ascending: false });
+
+            if (hErr) {
+                console.warn("Error cargando historial de Supabase:", hErr);
+            }
+
+            if (cloudProfiles && cloudProfiles.length > 0 && typeof window.profiles !== "undefined") {
+                const historyByProfile = {};
+                (cloudHistory || []).forEach(h => {
+                    if (!historyByProfile[h.profile_id]) historyByProfile[h.profile_id] = [];
+                    historyByProfile[h.profile_id].push({
+                        id: h.video_id,
+                        episodeId: h.episode_id || undefined,
+                        progress: h.progress || 0,
+                        currentTime: h.current_time_sec || 0,
+                        duration: h.duration_sec || 0,
+                        updatedAt: h.updated_at
+                    });
+                });
+
+                window.profiles = cloudProfiles.map(p => ({
+                    id: p.id,
+                    name: p.name,
+                    color: p.color || "purple",
+                    avatarType: p.avatar_type || "color",
+                    avatarValue: p.avatar_value || p.color || "purple",
+                    favorites: Array.isArray(p.favorites) ? p.favorites : [],
+                    watched: Array.isArray(p.watched) ? p.watched : [],
+                    history: historyByProfile[p.id] || []
+                }));
+
+                localStorage.setItem("movieflix_profiles", JSON.stringify(window.profiles));
+                if (typeof window.renderProfilesScreen === "function") window.renderProfilesScreen();
+                if (typeof window.renderHome === "function") window.renderHome();
+            } else if (Array.isArray(window.profiles) && window.profiles.length > 0) {
+                await window.syncProfilesToSupabase(window.profiles);
+            }
+        } finally {
+            isSyncingFromCloud = false;
+        }
+    }
+
+    window.syncProfilesToSupabase = async function (profilesList) {
+        if (!currentUser || isSyncingFromCloud || !Array.isArray(profilesList)) return;
+
+        for (const p of profilesList) {
+            const payload = {
+                user_id: currentUser.id,
+                name: p.name || "Usuario",
+                color: p.color || "purple",
+                avatar_type: p.avatarType || "color",
+                avatar_value: p.avatarValue || p.color || "purple",
+                favorites: p.favorites || [],
+                watched: p.watched || [],
+                updated_at: new Date().toISOString()
+            };
+            if (isUuid(p.id)) {
+                payload.id = p.id;
+            }
+
+            const { data: savedProfile, error: pErr } = await sb
+                .from("profiles")
+                .upsert(payload)
+                .select("id")
+                .single();
+
+            if (pErr) {
+                console.warn("Error sincronizando perfil:", pErr);
+                continue;
+            }
+
+            if (savedProfile && savedProfile.id && !isUuid(p.id)) {
+                p.id = savedProfile.id;
+            }
+
+            const profileId = savedProfile ? savedProfile.id : p.id;
+            if (isUuid(profileId) && Array.isArray(p.history) && p.history.length > 0) {
+                const historyRows = p.history.map(h => ({
+                    user_id: currentUser.id,
+                    profile_id: profileId,
+                    video_id: String(h.id),
+                    episode_id: h.episodeId ? String(h.episodeId) : null,
+                    progress: Number(h.progress || 0),
+                    current_time_sec: Number(h.currentTime || 0),
+                    duration_sec: Number(h.duration || 0),
+                    updated_at: h.updatedAt || new Date().toISOString()
+                }));
+
+                const { error: hErr } = await sb
+                    .from("watch_history")
+                    .upsert(historyRows, { onConflict: "user_id,profile_id,video_id" });
+
+                if (hErr) {
+                    console.warn("Error sincronizando historial:", hErr);
+                }
+            }
+        }
+    };
+
+    sb.auth.onAuthStateChange((_event, session) => {
+        currentUser = session ? session.user : null;
+        window.updateAdminButtonsVisibility();
+        if (currentUser) {
+            loadFromSupabase(currentUser);
+        }
+    });
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", () => window.updateAdminButtonsVisibility());
+    } else {
+        window.updateAdminButtonsVisibility();
+    }
+})();

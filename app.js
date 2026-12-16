@@ -114,6 +114,7 @@ let profileSlideshowPosters = [];
 // Elementos DOM
 const loginScreen = document.getElementById("login-screen");
 const loginSubmitBtn = document.getElementById("login-submit-btn");
+const loginEmailInput = document.getElementById("login-email");
 const loginPasswordInput = document.getElementById("login-password");
 const loginErrorMsg = document.getElementById("login-error-msg");
 const profileScreen = document.getElementById("profile-selector-screen");
@@ -319,74 +320,81 @@ function initApp() {
     });
 }
 
-function setupSiteAuthentication() {
+async function setupSiteAuthentication() {
     stopProfileSlideshow();
-    const isAuth = localStorage.getItem("movieflix_login_auth") === "true";
-    if (isAuth) {
+    let hasSession = false;
+    if (window.supabaseClient) {
+        const { data } = await window.supabaseClient.auth.getSession();
+        hasSession = Boolean(data && data.session && data.session.user);
+    }
+
+    if (hasSession) {
         loginScreen.classList.add("hidden");
         loginScreen.classList.remove("active");
         profileScreen.classList.remove("hidden");
         profileScreen.classList.add("active");
+        if (typeof window.updateAdminButtonsVisibility === "function") {
+            window.updateAdminButtonsVisibility();
+        }
         renderProfilesScreen();
     } else {
         loginScreen.classList.remove("hidden");
         loginScreen.classList.add("active");
         profileScreen.classList.remove("active");
         profileScreen.classList.add("hidden");
-        if (loginPasswordInput) loginPasswordInput.focus();
+        if (typeof window.updateAdminButtonsVisibility === "function") {
+            window.updateAdminButtonsVisibility();
+        }
+        if (loginEmailInput) loginEmailInput.focus();
     }
 
-    const executeLogin = () => {
-        const password = (loginPasswordInput.value || "").trim();
-        if (password === "erison2" || password === "erison1") {
-            localStorage.setItem("movieflix_login_auth", "true");
+    const executeLogin = async () => {
+        const email = loginEmailInput ? loginEmailInput.value.trim() : "";
+        const password = loginPasswordInput ? loginPasswordInput.value : "";
+
+        if (!email || !password || typeof window.supabaseSignIn !== "function") {
+            loginErrorMsg.textContent = "Ingresa tu correo y contraseña registrados en Supabase.";
+            loginErrorMsg.classList.remove("hidden");
+            return;
+        }
+
+        if (loginSubmitBtn) loginSubmitBtn.disabled = true;
+        const { user, error } = await window.supabaseSignIn(email, password);
+        if (loginSubmitBtn) loginSubmitBtn.disabled = false;
+
+        if (user && !error) {
+            loginErrorMsg.classList.add("hidden");
             loginScreen.classList.add("hidden");
             loginScreen.classList.remove("active");
             profileScreen.classList.remove("hidden");
             profileScreen.classList.add("active");
+            if (typeof window.updateAdminButtonsVisibility === "function") {
+                window.updateAdminButtonsVisibility();
+            }
             renderProfilesScreen();
         } else {
+            loginErrorMsg.textContent = (error && error.message) ? error.message : "Credenciales incorrectas o usuario no registrado.";
             loginErrorMsg.classList.remove("hidden");
-            loginPasswordInput.value = "";
-            loginPasswordInput.focus();
+            if (loginPasswordInput) {
+                loginPasswordInput.value = "";
+                loginPasswordInput.focus();
+            }
         }
     };
 
     const loginForm = document.getElementById("login-form");
     if (loginForm) {
-        loginForm.addEventListener("submit", (e) => {
+        loginForm.onsubmit = (e) => {
             e.preventDefault();
-            if (loginPasswordInput) loginPasswordInput.blur();
-            setTimeout(executeLogin, 150);
-        });
+            executeLogin();
+        };
     }
 
     if (loginSubmitBtn) {
         loginSubmitBtn.onclick = (e) => {
             e.preventDefault();
-            if (loginPasswordInput) loginPasswordInput.blur();
-            setTimeout(executeLogin, 150);
+            executeLogin();
         };
-    }
-
-    if (loginPasswordInput) {
-        loginPasswordInput.onkeydown = (e) => {
-            if (e.key === "Enter" || e.keyCode === 13) {
-                e.preventDefault();
-                loginPasswordInput.blur();
-                setTimeout(executeLogin, 150);
-            }
-        };
-
-        const checkAutoLogin = () => {
-            const password = (loginPasswordInput.value || "").trim();
-            if (password === "erison2" || password === "erison1") {
-                executeLogin();
-            }
-        };
-        loginPasswordInput.addEventListener("input", checkAutoLogin);
-        loginPasswordInput.addEventListener("keyup", checkAutoLogin);
-        loginPasswordInput.addEventListener("change", checkAutoLogin);
     }
 }
 
@@ -474,18 +482,11 @@ function syncWithServer() {
         });
 }
 
-function checkMasterPassword(promptMessage) {
-    if (localStorage.getItem("movieflix_master_auth") === "true") {
+function checkMasterPassword() {
+    if (typeof window.isSupabaseAdmin === "function" && window.isSupabaseAdmin()) {
         return true;
     }
-    const password = prompt(promptMessage);
-    if (password === "erison1") {
-        localStorage.setItem("movieflix_master_auth", "true");
-        return true;
-    }
-    if (password !== null) {
-        alert("Contraseña incorrecta. Acción cancelada.");
-    }
+    alert("Acceso restringido: solo los usuarios administradores de Supabase pueden realizar esta acción.");
     return false;
 }
 
@@ -515,6 +516,9 @@ function loadFromLocalStorage() {
 
 function saveProfiles() {
     localStorage.setItem("movieflix_profiles", JSON.stringify(profiles));
+    if (typeof window.syncProfilesToSupabase === "function") {
+        window.syncProfilesToSupabase(profiles);
+    }
     
     // Solo intentar guardar en el servidor si tenemos un backend local disponible
     if ((window.location.protocol === 'http:' || window.location.protocol === 'https:') && isLocalBackend()) {
@@ -1690,18 +1694,11 @@ function openDetailsModal(video, openInEpisodesMode = false, highlightEpisodeId 
         toggleWatched(video.id);
     };
 
-function checkMasterPassword(promptMessage) {
-    if (localStorage.getItem("movieflix_master_auth") === "true") {
+function checkMasterPassword() {
+    if (typeof window.isSupabaseAdmin === "function" && window.isSupabaseAdmin()) {
         return true;
     }
-    const password = prompt(promptMessage);
-    if (password === "erison1") {
-        localStorage.setItem("movieflix_master_auth", "true");
-        return true;
-    }
-    if (password !== null) {
-        alert("Contraseña incorrecta. Acción cancelada.");
-    }
+    alert("Acceso restringido: solo los usuarios administradores de Supabase pueden realizar esta acción.");
     return false;
 }
 
@@ -3363,21 +3360,25 @@ function setupGlobalEvents() {
     }
 
     if (profileLogoutLink) {
-        profileLogoutLink.onclick = (e) => {
+        profileLogoutLink.onclick = async (e) => {
             e.preventDefault();
-            localStorage.removeItem("movieflix_login_auth");
+            if (typeof window.supabaseSignOut === "function") {
+                await window.supabaseSignOut();
+            }
             loginErrorMsg.classList.add("hidden");
-            loginPasswordInput.value = "";
+            if (loginPasswordInput) loginPasswordInput.value = "";
             setupSiteAuthentication();
         };
     }
 
     if (dropdownLogoutApp) {
-        dropdownLogoutApp.onclick = (e) => {
+        dropdownLogoutApp.onclick = async (e) => {
             e.preventDefault();
-            localStorage.removeItem("movieflix_login_auth");
+            if (typeof window.supabaseSignOut === "function") {
+                await window.supabaseSignOut();
+            }
             loginErrorMsg.classList.add("hidden");
-            loginPasswordInput.value = "";
+            if (loginPasswordInput) loginPasswordInput.value = "";
             mainDashboard.classList.add("hidden");
             mainDashboard.classList.remove("active");
             setupSiteAuthentication();

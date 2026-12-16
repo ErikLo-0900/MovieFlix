@@ -25,12 +25,13 @@
     <div id="login-screen" class="login-screen active">
         <div class="login-container">
             <div class="login-logo">MOVIE<span class="red-text">FLIX</span></div>
-            <h2 class="login-title">Ingresar</h2>
+            <h2 class="login-title">Iniciar Sesión</h2>
             <form id="login-form" class="login-form" action="#" onsubmit="event.preventDefault();">
                 <div class="form-group">
-                    <input type="password" id="login-password" placeholder="Contraseña Maestra" required autofocus autocomplete="current-password">
+                    <input type="email" id="login-email" placeholder="Correo electrónico" required autofocus autocomplete="email" style="margin-bottom: 10px;">
+                    <input type="password" id="login-password" placeholder="Contraseña" required autocomplete="current-password">
                 </div>
-                <div id="login-error-msg" class="login-error-msg hidden">Contraseña incorrecta. Inténtalo de nuevo.</div>
+                <div id="login-error-msg" class="login-error-msg hidden">Credenciales incorrectas o usuario no registrado.</div>
                 <button type="submit" class="login-btn" id="login-submit-btn">Entrar</button>
             </form>
         </div>
@@ -794,6 +795,9 @@
         </div>
     </div>
 
+    <!-- Supabase SDK y sincronización de usuarios/historial -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="supabase-sync.js"></script>
     <!-- Script principal de la aplicación -->
     <script src="app.js"></script>
 </body>
