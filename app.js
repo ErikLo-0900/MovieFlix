@@ -41,6 +41,16 @@ for (const [key, svg] of Object.entries(SVG_AVATARS)) {
 let profiles = [];
 let activeProfile = null;
 let customVideos = []; // Representa customMovies
+
+Object.defineProperty(window, "profiles", {
+    get: () => profiles,
+    set: (val) => { profiles = Array.isArray(val) ? val : []; }
+});
+
+Object.defineProperty(window, "customVideos", {
+    get: () => customVideos,
+    set: (val) => { customVideos = Array.isArray(val) ? val : []; }
+});
 let isManagingProfiles = false;
 let currentSelectedAvatarType = "color";
 let currentSelectedAvatarValue = "purple";
@@ -530,8 +540,8 @@ function saveProfiles() {
     }
 }
 
-function saveCustomVideos() {
-    if (typeof window.syncCustomVideosToSupabase === "function") {
+function saveCustomVideos(syncAllToCloud = false) {
+    if (syncAllToCloud && typeof window.syncCustomVideosToSupabase === "function") {
         window.syncCustomVideosToSupabase(customVideos);
     }
     // Solo intentar guardar en el servidor si tenemos un backend local disponible
@@ -2377,7 +2387,7 @@ function handleAddVideoSubmit(e) {
                 const blobUrl = URL.createObjectURL(file);
                 url = blobUrl;
             } else {
-                url = videoUrlInputVal;
+                url = normalizeVideoUrl(videoUrlInputVal);
                 if (!url) {
                     alert("Por favor introduce un enlace o ruta de video.");
                     return;
@@ -2508,6 +2518,9 @@ function handleAddVideoSubmit(e) {
         }
 
         saveCustomVideos();
+        if (typeof window.upsertCatalogVideoToSupabase === "function") {
+            window.upsertCatalogVideoToSupabase(newVideo);
+        }
         closeAddVideoModal();
         renderVideoRows();
         setupHeroBanner();
@@ -2532,6 +2545,9 @@ function handleAddVideoSubmit(e) {
 function deleteVideo(videoId) {
     customVideos = customVideos.filter(v => v.id !== videoId);
     saveCustomVideos();
+    if (typeof window.deleteCatalogVideoFromSupabase === "function") {
+        window.deleteCatalogVideoFromSupabase(videoId);
+    }
 
     profiles.forEach(p => {
         p.favorites = p.favorites.filter(id => id !== videoId);
@@ -2600,7 +2616,20 @@ function getGoogleDriveEmbedUrl(url) {
     return null;
 }
 
+function normalizeVideoUrl(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== "string") return "";
+    const trimmed = rawUrl.trim();
+    if (trimmed.toLowerCase().includes("<iframe")) {
+        const srcMatch = trimmed.match(/<iframe[^>]+src=["']([^"']+)["']/i);
+        if (srcMatch && srcMatch[1]) {
+            return srcMatch[1].trim();
+        }
+    }
+    return trimmed;
+}
+
 function getEmbeddableUrl(url) {
+    url = normalizeVideoUrl(url);
     if (!url) return null;
     
     // 1. Auto-decodificar Base64 de Cuevana si viene en el parámetro ?v= o &v=

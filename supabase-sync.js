@@ -127,22 +127,24 @@
                 await window.syncProfilesToSupabase(window.profiles);
             }
 
-            // Cargar películas y series guardadas por el usuario
+            // Cargar catálogo global de películas y series desde Supabase
             const { data: cloudVideos, error: vErr } = await sb
-                .from("user_videos")
+                .from("catalog_videos")
                 .select("video_id, data")
-                .eq("user_id", user.id)
                 .order("created_at", { ascending: true });
 
             if (vErr) {
-                console.warn("Error cargando videos guardados de Supabase:", vErr);
+                console.warn("Error cargando catálogo global de Supabase:", vErr);
             } else if (cloudVideos && cloudVideos.length > 0 && Array.isArray(window.customVideos)) {
                 const byId = new Map(window.customVideos.map(v => [String(v.id), v]));
                 cloudVideos.forEach(row => {
-                    if (row.data) byId.set(String(row.video_id), row.data);
+                    if (row.data && !row.data._deleted) {
+                        byId.set(String(row.video_id), row.data);
+                    }
                 });
                 window.customVideos = Array.from(byId.values());
                 if (typeof window.renderVideoRows === "function") window.renderVideoRows();
+                if (typeof window.setupHeroBanner === "function") window.setupHeroBanner();
             }
         } finally {
             isSyncingFromCloud = false;
@@ -206,26 +208,56 @@
         }
     };
 
+    window.upsertCatalogVideoToSupabase = async function (video) {
+        if (!currentUser || isSyncingFromCloud || !window.isSupabaseAdmin() || !video || video.id === undefined) return;
+
+        const { error } = await sb
+            .from("catalog_videos")
+            .upsert({
+                video_id: String(video.id),
+                data: video,
+                created_by: currentUser.id,
+                updated_at: new Date().toISOString()
+            }, { onConflict: "video_id" });
+
+        if (error) {
+            console.warn("Error guardando película/serie en catálogo global de Supabase:", error);
+        }
+    };
+
+    window.deleteCatalogVideoFromSupabase = async function (videoId) {
+        if (!currentUser || isSyncingFromCloud || !window.isSupabaseAdmin() || videoId === undefined) return;
+
+        const { error } = await sb
+            .from("catalog_videos")
+            .delete()
+            .eq("video_id", String(videoId));
+
+        if (error) {
+            console.warn("Error eliminando película/serie del catálogo global de Supabase:", error);
+        }
+    };
+
     window.syncCustomVideosToSupabase = async function (videosList) {
-        if (!currentUser || isSyncingFromCloud || !Array.isArray(videosList) || videosList.length === 0) return;
+        if (!currentUser || isSyncingFromCloud || !window.isSupabaseAdmin() || !Array.isArray(videosList) || videosList.length === 0) return;
 
         const rows = videosList
             .filter(v => v && v.id !== undefined)
             .map(v => ({
-                user_id: currentUser.id,
                 video_id: String(v.id),
                 data: v,
+                created_by: currentUser.id,
                 updated_at: new Date().toISOString()
             }));
 
         if (rows.length === 0) return;
 
         const { error } = await sb
-            .from("user_videos")
-            .upsert(rows, { onConflict: "user_id,video_id" });
+            .from("catalog_videos")
+            .upsert(rows, { onConflict: "video_id" });
 
         if (error) {
-            console.warn("Error sincronizando películas/series en Supabase:", error);
+            console.warn("Error sincronizando catálogo global en Supabase:", error);
         }
     };
 

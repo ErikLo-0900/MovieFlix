@@ -399,15 +399,16 @@
                         <input type="text" id="video-duration" placeholder="Ej. 2h 15m o 3 Temporadas" required>
                     </div>
                 </div>
-                <!-- Sección para Películas: Tráiler principal -->
+                <!-- Sección para Películas: Video principal -->
                 <div id="form-movie-video-section" class="form-group">
-                    <label>Tráiler (Video) <span class="required">*</span></label>
+                    <label>Enlace de Video / Bunny Stream / CDN <span class="required">*</span></label>
                     <div class="input-tabs">
                         <button type="button" class="tab-btn active" id="tab-video-url">Escribir Ruta/URL</button>
                         <button type="button" class="tab-btn" id="tab-video-file">Seleccionar Archivo Local</button>
                     </div>
                     <div class="tab-content" id="content-video-url">
-                        <input type="text" id="video-url" placeholder="Ej. https://iframe.mediadelivery.net/embed/... o .m3u8 / .mp4">
+                        <input type="text" id="video-url" placeholder="Ej. https://iframe.mediadelivery.net/embed/... , código <iframe>, .b-cdn.net (.mp4 / .m3u8)">
+                        <small style="display: block; margin-top: 0.35rem; color: rgba(255, 255, 255, 0.55); font-size: 0.78rem;">Compatible con enlaces directos de Bunny CDN (.mp4, .m3u8), enlaces de Bunny Stream (mediadelivery.net) o pegando el código &lt;iframe&gt; completo.</small>
                         <div class="server-options-helper hidden" id="video-servers-helper" style="margin-top: 0.5rem; display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; color: #aaa;">
                             <span>Servidores alternativos:</span>
                             <select id="video-servers-select" style="padding: 0.3rem 0.6rem; border-radius: 4px; background: #222; border: 1px solid #444; color: white; outline: none; cursor: pointer;"></select>
