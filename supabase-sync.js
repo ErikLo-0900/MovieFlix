@@ -154,10 +154,26 @@
     window.syncProfilesToSupabase = async function (profilesList) {
         if (!currentUser || isSyncingFromCloud || !Array.isArray(profilesList)) return;
 
+        // Obtener perfiles existentes en Supabase para evitar duplicados por nombre cuando el id local no es UUID
+        const { data: existingProfiles } = await sb
+            .from("profiles")
+            .select("id, name")
+            .eq("user_id", currentUser.id);
+
+        const existingByName = new Map();
+        if (Array.isArray(existingProfiles)) {
+            existingProfiles.forEach(ep => {
+                if (ep && ep.name) {
+                    existingByName.set(ep.name.trim().toLowerCase(), ep.id);
+                }
+            });
+        }
+
         for (const p of profilesList) {
+            const profileName = (p.name || "Usuario").trim();
             const payload = {
                 user_id: currentUser.id,
-                name: p.name || "Usuario",
+                name: profileName,
                 color: p.color || "purple",
                 avatar_type: p.avatarType || "color",
                 avatar_value: p.avatarValue || p.color || "purple",
@@ -167,6 +183,10 @@
             };
             if (isUuid(p.id)) {
                 payload.id = p.id;
+            } else if (existingByName.has(profileName.toLowerCase())) {
+                const matchedId = existingByName.get(profileName.toLowerCase());
+                payload.id = matchedId;
+                p.id = matchedId;
             }
 
             const { data: savedProfile, error: pErr } = await sb
@@ -182,6 +202,7 @@
 
             if (savedProfile && savedProfile.id && !isUuid(p.id)) {
                 p.id = savedProfile.id;
+                existingByName.set(profileName.toLowerCase(), savedProfile.id);
             }
 
             const profileId = savedProfile ? savedProfile.id : p.id;
