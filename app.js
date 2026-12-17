@@ -531,6 +531,9 @@ function saveProfiles() {
 }
 
 function saveCustomVideos() {
+    if (typeof window.syncCustomVideosToSupabase === "function") {
+        window.syncCustomVideosToSupabase(customVideos);
+    }
     // Solo intentar guardar en el servidor si tenemos un backend local disponible
     if ((window.location.protocol === 'http:' || window.location.protocol === 'https:') && isLocalBackend()) {
         fetch('/api/save-content', {
@@ -1165,7 +1168,7 @@ function createVideoRow(title, videosList, iconName) {
             // Poster
             let posterHTML = "";
             if (video.poster) {
-                posterHTML = `<img src="${video.poster}" class="card-poster" alt="${video.title}" loading="lazy">`;
+                posterHTML = `<img src="${video.poster}" class="card-poster" alt="${video.title}" loading="lazy" decoding="async">`;
             } else {
                 posterHTML = `
                     <div class="card-gradient-bg" style="background: linear-gradient(135deg, ${getRandomHexColor()}, #1e293b)">
@@ -1444,7 +1447,7 @@ function createSearchCard(video) {
     // Poster
     let posterHTML = "";
     if (video.poster) {
-        posterHTML = `<img src="${video.poster}" class="card-poster" alt="${video.title}" loading="lazy">`;
+        posterHTML = `<img src="${video.poster}" class="card-poster" alt="${video.title}" loading="lazy" decoding="async">`;
     } else {
         posterHTML = `
             <div class="card-gradient-bg" style="background: linear-gradient(135deg, ${getRandomHexColor()}, #1e293b)">
@@ -1813,7 +1816,7 @@ function renderSimilarVideos(currentVideo) {
         
         let posterHTML = "";
         if (video.poster) {
-            posterHTML = `<img src="${video.poster}" class="similar-poster" alt="${video.title}">`;
+            posterHTML = `<img src="${video.poster}" class="similar-poster" alt="${video.title}" loading="lazy" decoding="async">`;
         } else {
             posterHTML = `
                 <div class="card-gradient-bg" style="background: linear-gradient(135deg, ${getRandomHexColor()}, #1e293b); height: 100%;">
@@ -2628,6 +2631,15 @@ function getEmbeddableUrl(url) {
         return driveEmbedUrl;
     }
     
+    // 3.5 Bunny Stream (iframe.mediadelivery.net)
+    if (url.toLowerCase().includes("mediadelivery.net")) {
+        let bunnyUrl = url.replace("/play/", "/embed/");
+        if (!bunnyUrl.includes("?")) {
+            bunnyUrl += "?autoplay=true&responsive=true";
+        }
+        return bunnyUrl;
+    }
+
     // 4. Servidores comunes de streaming de terceros (Cuevana, etc.)
     const streamingHosts = [
         "streamwish", "streamtape", "mixdrop", "fembed", "upstream", 
@@ -2731,7 +2743,9 @@ function playVideo(video) {
         } else {
             playerTitleDisplay.innerText = video.title;
             const catName = GENDER_NAMES[video.category] || video.category;
-            playerSubtitleDisplay.innerText = `${catName} • TV EN VIVO`;
+            playerSubtitleDisplay.innerText = video.platform === "tv"
+                ? `${catName} • TV EN VIVO`
+                : `${catName} • Dirigido por ${video.author || 'Desconocido'}`;
         }
 
         playerContainer.classList.remove("hidden");
@@ -2753,6 +2767,12 @@ function playVideo(video) {
                 window.hlsInstance.loadSource(video.url);
                 window.hlsInstance.attachMedia(videoElement);
                 window.hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => {
+                    if (video.platform !== "tv" && activeProfile && Array.isArray(activeProfile.history)) {
+                        const hist = activeProfile.history.find(h => h.id === video.id);
+                        if (hist && hist.currentTime > 5) {
+                            videoElement.currentTime = hist.currentTime;
+                        }
+                    }
                     videoElement.play();
                 });
                 window.hlsInstance.on(Hls.Events.ERROR, function (event, data) {
@@ -2793,7 +2813,7 @@ function playVideo(video) {
             <iframe 
                 src="${embedUrl}" 
                 frameborder="0" 
-                allow="autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen" 
+                allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen" 
                 allowfullscreen 
                 ${sandboxAttr}
                 style="width: 100%; height: 100%;">
@@ -4129,7 +4149,7 @@ function openRouletteModal() {
         card.className = "roulette-card";
         
         if (randomVideo.poster) {
-            card.innerHTML = `<img src="${randomVideo.poster}" class="roulette-card-img" alt="${randomVideo.title}" draggable="false">`;
+            card.innerHTML = `<img src="${randomVideo.poster}" class="roulette-card-img" alt="${randomVideo.title}" loading="lazy" decoding="async" draggable="false">`;
         } else {
             card.innerHTML = `<div class="roulette-card-placeholder"><span>${randomVideo.title}</span></div>`;
         }
@@ -4336,7 +4356,7 @@ function createTop5Card(video, rank) {
     // Renderizar Póster
     let posterHTML = "";
     if (video.poster) {
-        posterHTML = `<img src="${video.poster}" class="card-poster" alt="${video.title}" loading="lazy">`;
+        posterHTML = `<img src="${video.poster}" class="card-poster" alt="${video.title}" loading="lazy" decoding="async">`;
     } else {
         posterHTML = `
             <div class="card-gradient-bg" style="background: linear-gradient(135deg, ${getRandomHexColor()}, #1e293b)">

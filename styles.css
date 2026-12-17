@@ -3889,3 +3889,38 @@ input, select, textarea {
 
 
 
+
+
+/* ==================== OPTIMIZACIÓN PARA TV / TV BOX (CONTROL REMOTO Y RENDIMIENTO) ==================== */
+.video-card:focus,
+.profile-card:focus,
+.channel-card:focus,
+.episode-card:focus,
+.similar-card:focus,
+.nav-link:focus,
+.btn:focus,
+.btn-round:focus,
+.profile-btn:focus,
+.player-ctrl-btn:focus,
+.modal-close-btn:focus {
+    outline: 3px solid #ffffff;
+    outline-offset: 3px;
+    box-shadow: 0 0 0 5px rgba(229, 9, 20, 0.75);
+}
+
+.video-card:focus {
+    transform: scale(1.06);
+    z-index: 10;
+}
+
+/* Reducir carga de GPU/RAM en navegadores de Smart TV y TV Box */
+.tv-mode * {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+.tv-mode .video-card,
+.tv-mode .profile-card,
+.tv-mode .channel-card {
+    will-change: auto;
+}

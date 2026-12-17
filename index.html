@@ -407,7 +407,7 @@
                         <button type="button" class="tab-btn" id="tab-video-file">Seleccionar Archivo Local</button>
                     </div>
                     <div class="tab-content" id="content-video-url">
-                        <input type="text" id="video-url" placeholder="Ej. assets/trailers/video.mp4 o URL de internet">
+                        <input type="text" id="video-url" placeholder="Ej. https://iframe.mediadelivery.net/embed/... o .m3u8 / .mp4">
                         <div class="server-options-helper hidden" id="video-servers-helper" style="margin-top: 0.5rem; display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; color: #aaa;">
                             <span>Servidores alternativos:</span>
                             <select id="video-servers-select" style="padding: 0.3rem 0.6rem; border-radius: 4px; background: #222; border: 1px solid #444; color: white; outline: none; cursor: pointer;"></select>
@@ -533,7 +533,7 @@
 
     <!-- ==================== REPRODUCTOR DE VIDEO A PANTALLA COMPLETA ==================== -->
     <div id="fullscreen-video-player" class="video-player-container hidden">
-        <video id="main-html5-video" src="" preload="auto"></video>
+        <video id="main-html5-video" src="" preload="metadata"></video>
         <div id="universal-iframe-container" class="hidden" style="width: 100%; height: 100%; position: absolute; top: 0; left: 0; z-index: 1;"></div>
         
         <!-- Pantalla de carga -->
@@ -798,6 +798,8 @@
     <!-- Supabase SDK y sincronización de usuarios/historial -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="supabase-sync.js"></script>
+    <!-- Navegación con control remoto y optimizaciones para TV / TV Box -->
+    <script src="tv-navigation.js"></script>
     <!-- Script principal de la aplicación -->
     <script src="app.js"></script>
 </body>

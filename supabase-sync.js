@@ -126,6 +126,24 @@
             } else if (Array.isArray(window.profiles) && window.profiles.length > 0) {
                 await window.syncProfilesToSupabase(window.profiles);
             }
+
+            // Cargar películas y series guardadas por el usuario
+            const { data: cloudVideos, error: vErr } = await sb
+                .from("user_videos")
+                .select("video_id, data")
+                .eq("user_id", user.id)
+                .order("created_at", { ascending: true });
+
+            if (vErr) {
+                console.warn("Error cargando videos guardados de Supabase:", vErr);
+            } else if (cloudVideos && cloudVideos.length > 0 && Array.isArray(window.customVideos)) {
+                const byId = new Map(window.customVideos.map(v => [String(v.id), v]));
+                cloudVideos.forEach(row => {
+                    if (row.data) byId.set(String(row.video_id), row.data);
+                });
+                window.customVideos = Array.from(byId.values());
+                if (typeof window.renderVideoRows === "function") window.renderVideoRows();
+            }
         } finally {
             isSyncingFromCloud = false;
         }
@@ -185,6 +203,29 @@
                     console.warn("Error sincronizando historial:", hErr);
                 }
             }
+        }
+    };
+
+    window.syncCustomVideosToSupabase = async function (videosList) {
+        if (!currentUser || isSyncingFromCloud || !Array.isArray(videosList) || videosList.length === 0) return;
+
+        const rows = videosList
+            .filter(v => v && v.id !== undefined)
+            .map(v => ({
+                user_id: currentUser.id,
+                video_id: String(v.id),
+                data: v,
+                updated_at: new Date().toISOString()
+            }));
+
+        if (rows.length === 0) return;
+
+        const { error } = await sb
+            .from("user_videos")
+            .upsert(rows, { onConflict: "user_id,video_id" });
+
+        if (error) {
+            console.warn("Error sincronizando películas/series en Supabase:", error);
         }
     };
 
