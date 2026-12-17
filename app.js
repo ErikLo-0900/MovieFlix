@@ -572,58 +572,60 @@ function getAllVideos() {
 function renderProfilesScreen() {
     profilesGrid.innerHTML = "";
     isManagingProfiles = false;
-    manageProfilesBtn.innerText = "Administrar perfiles";
-    manageProfilesBtn.classList.remove("primary");
-    manageProfilesBtn.classList.add("secondary");
+    if (manageProfilesBtn) {
+        manageProfilesBtn.classList.add("hidden");
+    }
 
-    profiles.forEach(profile => {
-        const card = document.createElement("div");
-        card.className = "profile-card";
-        card.innerHTML = `
+    const welcomeTitle = document.getElementById("profile-welcome-title");
+    const sbUser = typeof window.getSupabaseUser === "function" ? window.getSupabaseUser() : null;
+    const profile = profiles && profiles.length > 0 ? profiles[0] : null;
+
+    if (!profile) {
+        if (welcomeTitle) welcomeTitle.innerText = "Cargando tu perfil...";
+        startProfileSlideshow();
+        return;
+    }
+
+    if (welcomeTitle) {
+        welcomeTitle.innerText = `¡Bienvenido, ${profile.name}!`;
+    }
+
+    const historyCount = Array.isArray(profile.history) ? profile.history.length : 0;
+    const favoritesCount = Array.isArray(profile.favorites) ? profile.favorites.length : 0;
+    const watchedCount = Array.isArray(profile.watched) ? profile.watched.length : 0;
+    const userEmail = sbUser && sbUser.email ? sbUser.email : "";
+
+    const welcomeCard = document.createElement("div");
+    welcomeCard.className = "profile-welcome-card";
+    welcomeCard.style.cssText = "display:flex; flex-direction:column; align-items:center; gap:16px; width:100%; max-width:380px; margin:0 auto; text-align:center;";
+    welcomeCard.innerHTML = `
+        <div class="profile-card" id="welcome-avatar-btn" style="margin:0; cursor:pointer;" title="Entrar a MovieFlix">
             <div style="position: relative;">
                 ${renderAvatarHTML(profile, "avatar-wrapper")}
-                <div class="profile-action-overlay">
-                    <button class="profile-action-btn edit-btn" data-id="${profile.id}">
-                        <i data-lucide="pencil" style="width:16px;height:16px;"></i>
-                    </button>
-                    <button class="profile-action-btn delete-btn" data-id="${profile.id}">
-                        <i data-lucide="trash-2" style="width:16px;height:16px;"></i>
-                    </button>
-                </div>
             </div>
             <div class="profile-name">${profile.name}</div>
-        `;
-
-        // Entrar al perfil o editarlo
-        card.addEventListener("click", (e) => {
-            if (isManagingProfiles) {
-                // Si hace clic en borrar o editar
-                const isDelete = e.target.closest(".delete-btn");
-                const isEdit = e.target.closest(".edit-btn");
-                if (isDelete) {
-                    deleteProfile(profile.id);
-                } else if (isEdit) {
-                    openProfileModal(profile);
-                }
-            } else {
-                selectProfile(profile.id);
-            }
-        });
-
-        profilesGrid.appendChild(card);
-    });
-
-    // Agregar tarjeta de "Crear perfil"
-    const addCard = document.createElement("div");
-    addCard.className = "profile-card add-profile-card";
-    addCard.innerHTML = `
-        <div class="avatar-wrapper flex-center-col" style="background: rgba(255,255,255,0.05); border: 2px dashed rgba(255,255,255,0.2);">
-            <i data-lucide="plus" style="width: 40px; height: 40px; color: var(--text-muted)"></i>
         </div>
-        <div class="profile-name" style="color: var(--text-muted)">Agregar Perfil</div>
+        ${userEmail ? `<div style="color: var(--text-muted); font-size: 0.9rem; margin-top: -8px;">${userEmail}</div>` : ""}
+        <div style="display:flex; justify-content:center; gap:18px; width:100%; padding:12px 16px; border-radius:12px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); font-size:0.85rem; color:var(--text-muted);">
+            <div><strong style="color:#fff; display:block; font-size:1.1rem;">${historyCount}</strong>Historial</div>
+            <div><strong style="color:#fff; display:block; font-size:1.1rem;">${favoritesCount}</strong>Mi Lista</div>
+            <div><strong style="color:#fff; display:block; font-size:1.1rem;">${watchedCount}</strong>Vistos</div>
+        </div>
+        <div style="display:flex; gap:10px; width:100%; justify-content:center; margin-top:4px;">
+            <button id="welcome-enter-btn" class="profile-btn primary" style="flex:1;">Continuar</button>
+            <button id="welcome-edit-btn" class="profile-btn secondary" title="Editar nombre o avatar">Editar perfil</button>
+        </div>
     `;
-    addCard.addEventListener("click", () => openProfileModal());
-    profilesGrid.appendChild(addCard);
+
+    profilesGrid.appendChild(welcomeCard);
+
+    const enterBtn = document.getElementById("welcome-enter-btn");
+    const avatarBtn = document.getElementById("welcome-avatar-btn");
+    const editBtn = document.getElementById("welcome-edit-btn");
+
+    if (enterBtn) enterBtn.addEventListener("click", () => selectProfile(profile.id));
+    if (avatarBtn) avatarBtn.addEventListener("click", () => selectProfile(profile.id));
+    if (editBtn) editBtn.addEventListener("click", () => openProfileModal(profile));
 
     lucide.createIcons();
     startProfileSlideshow();

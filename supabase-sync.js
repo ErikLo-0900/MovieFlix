@@ -67,6 +67,10 @@
     window.supabaseSignOut = async function () {
         await sb.auth.signOut();
         currentUser = null;
+        if (typeof window.profiles !== "undefined") {
+            window.profiles = [];
+        }
+        localStorage.removeItem("movieflix_profiles");
         window.updateAdminButtonsVisibility();
     };
 
@@ -109,7 +113,7 @@
                     });
                 });
 
-                window.profiles = cloudProfiles.map(p => ({
+                window.profiles = cloudProfiles.slice(0, 1).map(p => ({
                     id: p.id,
                     name: p.name,
                     color: p.color || "purple",
@@ -123,8 +127,22 @@
                 localStorage.setItem("movieflix_profiles", JSON.stringify(window.profiles));
                 if (typeof window.renderProfilesScreen === "function") window.renderProfilesScreen();
                 if (typeof window.renderHome === "function") window.renderHome();
-            } else if (Array.isArray(window.profiles) && window.profiles.length > 0) {
+            } else {
+                const meta = user.user_metadata || {};
+                const defaultName = meta.full_name || meta.name || (user.email ? user.email.split("@")[0] : "Usuario");
+                window.profiles = [{
+                    id: "profile_" + Date.now(),
+                    name: defaultName,
+                    color: "purple",
+                    avatarType: "color",
+                    avatarValue: "purple",
+                    favorites: [],
+                    watched: [],
+                    history: []
+                }];
+                localStorage.setItem("movieflix_profiles", JSON.stringify(window.profiles));
                 await window.syncProfilesToSupabase(window.profiles);
+                if (typeof window.renderProfilesScreen === "function") window.renderProfilesScreen();
             }
 
             // Cargar catálogo global de películas y series desde Supabase
